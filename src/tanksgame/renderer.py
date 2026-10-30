@@ -27,7 +27,7 @@ class GameRenderer:
 
 	def __init__(self) -> None:
 		self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-		pygame.display.set_caption("Tanks | Labyrinth Run")
+		pygame.display.set_caption("Tanks")
 		self.title_font = pygame.font.SysFont("segoeui", 28, bold=True)
 		self.body_font = pygame.font.SysFont("segoeui", 16)
 		self.small_font = pygame.font.SysFont("segoeui", 13)
@@ -128,7 +128,7 @@ class GameRenderer:
 		"""Render one complete frame from the current game state."""
 		self.screen.fill(BACKGROUND)
 		pygame.draw.rect(self.screen, PANEL, (0, 0, SCREEN_WIDTH, 96))
-		title = self.title_font.render("TANKS  /  LABYRINTH RUN", True, INK)
+		title = self.title_font.render("TANKS", True, INK)
 		self.screen.blit(title, (42, 22))
 		level_label = self.body_font.render(
 			"RANDOM ARENA     //     FIRST TO 3 CAPTURES WINS",
