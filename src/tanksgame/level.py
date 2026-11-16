@@ -65,7 +65,7 @@ def make_random_walls() -> set[tuple[int, int]]:
 		if (column, row) not in spawn_clearance
 	]
 	random.shuffle(candidates)
-	target_walls = random.randint(18, 24)
+	target_walls = random.randint(24, 48)
 	obstacle_count = 0
 
 	def has_connected_floor() -> bool:
