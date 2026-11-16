@@ -131,7 +131,7 @@ class GameRenderer:
 		title = self.title_font.render("TANKS", True, INK)
 		self.screen.blit(title, (42, 22))
 		level_label = self.body_font.render(
-			"RANDOM ARENA     //     FIRST TO 3 CAPTURES WINS",
+			"CAPTURE THE FLAG. FIRST TO 3 POINTS WINS.",
 			True,
 			MUTED,
 		)
