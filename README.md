@@ -1,4 +1,4 @@
-# Labyrinth Tanks
+# Tanks
 
 A local two-player tank game built with Python and Pygame CE. Players race to
 capture the flag in a randomly generated maze while firing at each other.
