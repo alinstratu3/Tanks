@@ -12,6 +12,9 @@ import pygame
 from .config import (
 	ARENA_X,
 	ARENA_Y,
+	COMPUTER_AIM_TOLERANCE,
+	COMPUTER_FIRE_COOLDOWN,
+	COMPUTER_SPEED,
 	FPS,
 	GRID_HEIGHT,
 	GRID_WIDTH,
@@ -118,32 +121,89 @@ class TanksGame:
 		dy = float(keys[down]) - float(keys[up])
 		self.move_tank_direction(tank, dx, dy, dt)
 
-	def move_tank_direction(self, tank: Tank, dx: float, dy: float, dt: float) -> None:
-		"""Move a tank in a direction, applying the usual speed and wall collisions."""
-		length = math.hypot(dx, dy)
-		if length == 0:
-			return
-		# Normalize diagonals so they do not move faster than cardinal input.
-		dx, dy = dx / length, dy / length
-		tank.facing = (dx, dy)
-		speed = 170 * dt
-		next_x = tank.x + dx * speed
-		if not self.wall_at(next_x, tank.y, tank.radius):
-			tank.x = next_x
-		next_y = tank.y + dy * speed
-		if not self.wall_at(tank.x, next_y, tank.radius):
-			tank.y = next_y
-
-	def _computer_direction(self, tank: Tank) -> tuple[float, float]:
-		"""Return a direction toward the flag along a shortest open-tile route."""
-		start = (
+	def _tank_cell(self, tank: Tank) -> tuple[int, int]:
+		return (
 			math.floor((tank.x - ARENA_X) / TILE_SIZE),
 			math.floor((tank.y - ARENA_Y) / TILE_SIZE),
 		)
+
+	def move_tank_direction(
+		self,
+		tank: Tank,
+		dx: float,
+		dy: float,
+		dt: float,
+		speed: float = 170,
+	) -> None:
+		"""Move between adjacent tile centers, completing a tile before turning."""
+		if tank.movement_target is None:
+			current_cell = self._tank_cell(tank)
+			current_center = cell_center(*current_cell)
+			if math.hypot(tank.x - current_center[0], tank.y - current_center[1]) > 0.1:
+				tank.movement_target = current_cell
+			else:
+				if dx and dy:
+					if abs(dx) >= abs(dy):
+						dy = 0
+					else:
+						dx = 0
+				length = math.hypot(dx, dy)
+				if length == 0:
+					return
+				dx, dy = dx / length, dy / length
+				tank.facing = (dx, dy)
+				next_cell = (current_cell[0] + round(dx), current_cell[1] + round(dy))
+				if (
+					not 0 <= next_cell[0] < GRID_WIDTH
+					or not 0 <= next_cell[1] < GRID_HEIGHT
+					or next_cell in self.walls
+				):
+					return
+				tank.movement_target = next_cell
+
+		target_x, target_y = cell_center(*tank.movement_target)
+		delta_x, delta_y = target_x - tank.x, target_y - tank.y
+		if abs(delta_x) >= abs(delta_y):
+			delta_y = 0
+		else:
+			delta_x = 0
+		distance_to_center = math.hypot(delta_x, delta_y)
+		if distance_to_center <= 0.1:
+			tank.x, tank.y = target_x, target_y
+			tank.movement_target = None
+			return
+
+		dx, dy = delta_x / distance_to_center, delta_y / distance_to_center
+		tank.facing = (dx, dy)
+		distance = min(speed * dt, distance_to_center)
+		next_x = tank.x + dx * distance
+		next_y = tank.y + dy * distance
+		if self.wall_at(next_x, next_y, tank.radius):
+			tank.movement_target = None
+			return
+		tank.x, tank.y = next_x, next_y
+		if distance >= distance_to_center - 0.1:
+			tank.x, tank.y = target_x, target_y
+			tank.movement_target = None
+
+	def _computer_direction(self, tank: Tank) -> tuple[float, float]:
+		"""Return a direction toward the flag along a shortest open-tile route."""
+		start = self._tank_cell(tank)
 		goal = (
 			math.floor((self.flag[0] - ARENA_X) / TILE_SIZE),
 			math.floor((self.flag[1] - ARENA_Y) / TILE_SIZE),
 		)
+		if start == goal:
+			dx, dy = self.flag[0] - tank.x, self.flag[1] - tank.y
+			if abs(dx) >= abs(dy):
+				dy = 0
+			else:
+				dx = 0
+			distance = math.hypot(dx, dy)
+			if distance == 0:
+				return 0.0, 0.0
+			return dx / distance, dy / distance
+
 		frontier = deque([start])
 		previous: dict[tuple[int, int], tuple[int, int] | None] = {start: None}
 		while frontier and goal not in previous:
@@ -177,17 +237,28 @@ class TanksGame:
 		if step == goal:
 			target_x, target_y = self.flag
 		dx, dy = target_x - tank.x, target_y - tank.y
+		if abs(dx) >= abs(dy):
+			dy = 0
+		else:
+			dx = 0
 		distance = math.hypot(dx, dy)
 		if distance == 0:
 			return 0.0, 0.0
 		return dx / distance, dy / distance
 
+	def _move_computer_tank(self, tank: Tank, dt: float) -> None:
+		if tank.movement_target is None:
+			dx, dy = self._computer_direction(tank)
+		else:
+			dx, dy = 0.0, 0.0
+		self.move_tank_direction(tank, dx, dy, dt, speed=COMPUTER_SPEED)
+
 	def _computer_try_fire(self, tank: Tank, target: Tank) -> None:
 		"""Fire at the player when a clear horizontal or vertical shot is available."""
 		delta_x, delta_y = target.x - tank.x, target.y - tank.y
-		if abs(delta_x) <= 18:
+		if abs(delta_x) <= COMPUTER_AIM_TOLERANCE:
 			direction = (0.0, math.copysign(1.0, delta_y))
-		elif abs(delta_y) <= 18:
+		elif abs(delta_y) <= COMPUTER_AIM_TOLERANCE:
 			direction = (math.copysign(1.0, delta_x), 0.0)
 		else:
 			return
@@ -200,9 +271,9 @@ class TanksGame:
 			):
 				return
 		tank.facing = direction
-		self.fire(tank)
+		self.fire(tank, cooldown=COMPUTER_FIRE_COOLDOWN)
 
-	def fire(self, tank: Tank) -> None:
+	def fire(self, tank: Tank, cooldown: float = 0.42) -> None:
 		if tank.cooldown > 0:
 			return
 		direction_x, direction_y = tank.facing
@@ -215,7 +286,7 @@ class TanksGame:
 				tank,
 			)
 		)
-		tank.cooldown = 0.42
+		tank.cooldown = cooldown
 
 	def update(self, dt: float) -> None:
 		"""Advance one simulation step; dt is capped by the outer game loop."""
@@ -225,10 +296,12 @@ class TanksGame:
 		for tank in self.players:
 			tank.cooldown = max(0, tank.cooldown - dt)
 			if self.against_computer and tank is self.players[1]:
-				self.move_tank_direction(tank, *self._computer_direction(tank), dt)
+				self._move_computer_tank(tank, dt)
 				self._computer_try_fire(tank, self.players[0])
 			else:
 				self.move_tank(tank, keys, dt)
+
+		self._handle_tank_collision()
 
 		for bullet in self.bullets[:]:
 			bullet.x += bullet.vx * dt
@@ -244,7 +317,10 @@ class TanksGame:
 				self.notice_timer = 2.0
 
 		for tank in self.players:
-			if math.hypot(tank.x - self.flag[0], tank.y - self.flag[1]) < 25:
+			if (
+				tank.movement_target is None
+				and math.hypot(tank.x - self.flag[0], tank.y - self.flag[1]) < 25
+			):
 				tank.score += 1
 				if tank.score >= WINNING_SCORE:
 					self.game_over = True
@@ -296,6 +372,17 @@ class TanksGame:
 		self.relocate_flag()
 		self.notice = self._initial_notice()
 		self.notice_timer = 3.0
+
+	def _handle_tank_collision(self) -> bool:
+		"""Respawn both tanks when their collision circles overlap."""
+		first, second = self.players
+		if math.hypot(first.x - second.x, first.y - second.y) >= first.radius + second.radius:
+			return False
+		for tank in self.players:
+			tank.respawn()
+		self.notice = "Tanks collided! Both tanks returned to their starting tiles."
+		self.notice_timer = 2.0
+		return True
 
 	def _initial_notice(self) -> str:
 		if self.against_computer:

@@ -20,6 +20,7 @@ class Tank:
 	facing: tuple[float, float] = (1, 0)
 	cooldown: float = 0
 	radius: int = 15
+	movement_target: tuple[int, int] | None = None
 
 	def __post_init__(self) -> None:
 		self.respawn()
@@ -28,6 +29,7 @@ class Tank:
 		"""Return to the spawn point without resetting the match score."""
 		self.x, self.y = self.spawn
 		self.cooldown = 0
+		self.movement_target = None
 
 
 @dataclass
