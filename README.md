@@ -1,23 +1,29 @@
 # Tanks
 
-A local two-player tank game built with Python and Pygame CE. Players race to
-capture the flag in a randomly generated maze while firing at each other.
+A local tank game built with Python and Pygame CE. Choose a two-player match or
+play against the computer; race to capture the flag in a randomly generated
+maze while firing at your opponent.
 
 ## Play from source
 
 Python 3.10 or newer is required.
 
-## Controls and rules
+## Menu, controls, and rules
+
+Use the opening menu with **Up/Down** and **Enter**, or click an option. Choose
+**New game** to select a two-player match or a game against the computer.
 
 | Player | Movement | Fire |
 | --- | --- | --- |
 | Player 1 | W, A, S, D | Space |
 | Player 2 | Arrow keys | Enter |
+| Computer | Automatic | Automatic |
 
 - Capture the flag three times to win.
 - A hit sends the opposing tank back to its spawn.
 - Press **R** to restart with a new random maze.
-- Press **Esc** or close the window to quit.
+- Press **Esc** to go back from opponent selection or quit from the opening
+  screen; in a match, **Esc** quits. Closing the window also quits.
 
 ## Build the Windows executable
 
@@ -38,6 +44,7 @@ tanks.py              Direct source-checkout launcher
 src/tanksgame/
     __init__.py       Public package API
     __main__.py       Installed module/console entry point
+    menu.py           Opening screen and game-mode selection
     config.py         Display, arena, and color constants
     entities.py       Tank and bullet data models
     game.py           Match state, input, and simulation
@@ -45,7 +52,8 @@ src/tanksgame/
     renderer.py       Pygame rendering and HUD
     theme.py          Random arena palettes and contrasting tank colors
 tests/
-    test_game.py      Match rules and restart behavior
+    test_game.py      Match rules, restart, and computer opponent
+    test_menu.py      Opening-menu keyboard navigation
     test_level.py     Random maze invariants
     test_theme.py     Map and tank color contrast
 tools/

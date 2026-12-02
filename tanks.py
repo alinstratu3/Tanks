@@ -71,4 +71,6 @@ __all__ = [
 
 
 if __name__ == "__main__":
-	TanksGame().run()
+	from tanksgame.__main__ import main
+
+	main()

@@ -11,7 +11,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame
 
-from tanksgame.config import WINNING_SCORE
+from tanksgame.config import TILE_SIZE, WINNING_SCORE
 from tanksgame.game import TanksGame
 from tanksgame.theme import make_random_theme
 
@@ -58,6 +58,47 @@ class MatchRuleTests(unittest.TestCase):
 			[player.color for player in self.game.players],
 			[fresh_theme.player_one, fresh_theme.player_two],
 		)
+
+
+class ComputerOpponentTests(unittest.TestCase):
+	def setUp(self) -> None:
+		pygame.init()
+		self.game = TanksGame(against_computer=True)
+
+	def tearDown(self) -> None:
+		pygame.quit()
+
+	def test_computer_moves_toward_flag_without_keyboard_input(self) -> None:
+		computer = self.game.players[1]
+		self.game.walls = set()
+		self.game.flag = computer.spawn[0] - TILE_SIZE, computer.y
+		start_x = computer.x
+
+		self.game.update(0.05)
+
+		self.assertLess(computer.x, start_x)
+		self.assertEqual(computer.y, computer.spawn[1])
+
+	def test_computer_can_fire_at_aligned_player(self) -> None:
+		computer, player = self.game.players[1], self.game.players[0]
+		self.game.walls = set()
+		computer.x, computer.y = 300, 300
+		player.x, player.y = 300, 200
+		self.game.flag = computer.x, computer.y
+
+		self.game.update(1 / 60)
+
+		self.assertTrue(any(bullet.owner is computer for bullet in self.game.bullets))
+
+	def test_computer_wins_with_mode_specific_message(self) -> None:
+		computer = self.game.players[1]
+		computer.score = WINNING_SCORE - 1
+		computer.x, computer.y = self.game.flag
+
+		self.game.update(1 / 60)
+
+		self.assertTrue(self.game.game_over)
+		self.assertEqual(self.game.winner_message, "Computer won")
 
 
 if __name__ == "__main__":

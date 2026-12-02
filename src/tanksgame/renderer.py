@@ -143,7 +143,13 @@ class GameRenderer:
 			self.screen.blit(label, (x + 14, 27))
 			score_label = self.body_font.render(f"{tank.score:02}", True, tank.color)
 			self.screen.blit(score_label, (x + 142, 25))
-			control = "WASD + SPACE" if tank is players[0] else "ARROWS + ENTER"
+			control = (
+				"WASD + SPACE"
+				if tank is players[0]
+				else "COMPUTER"
+				if tank.name == "COMPUTER"
+				else "ARROWS + ENTER"
+			)
 			control_label = self.small_font.render(control, True, INK)
 			self.screen.blit(control_label, (x + 14, 48))
 

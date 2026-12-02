@@ -1,4 +1,4 @@
-"""Local two-player tanks game."""
+"""Local tanks game with player-versus-player and computer modes."""
 
 from .entities import Bullet, Tank
 from .game import TanksGame
