@@ -4,9 +4,15 @@ A local tank game built with Python and Pygame CE. Choose a two-player match or
 play against the computer; race to capture the flag in a randomly generated
 maze while firing at your opponent.
 
-## Play from source
+## Play the packaged game
 
-Python 3.10 or newer is required.
+Double-click `Tanks.exe` to open the new-game menu. This standalone Windows
+executable includes the Python runtime and game dependencies; players do not
+need to install Python or any other runtime.
+
+## Run from source
+
+Python 3.10 or newer is required to run the game from source.
 
 ## Menu, controls, and rules
 
@@ -19,6 +25,13 @@ Use the opening menu with **Up/Down** and **Enter**, or click an option. Choose
 | Player 2 | Arrow keys | Enter |
 | Computer | Automatic | Automatic |
 
+- Movement is horizontal or vertical only; horizontal takes priority when two
+  directions are pressed together.
+- Hold a direction to move square by square; turns take effect after the
+  current square is reached.
+- The computer moves more slowly and fires less often than Player 1.
+- If the tanks collide, both return to their starting tiles without losing
+  their scores.
 - Capture the flag three times to win.
 - A hit sends the opposing tank back to its spawn.
 - Press **R** to restart with a new random maze.
@@ -29,6 +42,11 @@ Use the opening menu with **Up/Down** and **Enter**, or click an option. Choose
 
 The executable is a single windowed file, built for the current Windows
 machine. Install the optional build dependency and run the build script:
+
+```powershell
+python -m pip install -e ".[build]"
+python .\tools\build_exe.py
+```
 
 The result is `Tanks.exe` in the project root, beside this README. It can be
 copied and run on Windows systems without a separate Python installation.

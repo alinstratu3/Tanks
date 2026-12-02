@@ -11,8 +11,9 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame
 
-from tanksgame.config import TILE_SIZE, WINNING_SCORE
+from tanksgame.config import GRID_HEIGHT, GRID_WIDTH, TILE_SIZE, WINNING_SCORE
 from tanksgame.game import TanksGame
+from tanksgame.level import cell_center
 from tanksgame.theme import make_random_theme
 
 
@@ -59,6 +60,19 @@ class MatchRuleTests(unittest.TestCase):
 			[fresh_theme.player_one, fresh_theme.player_two],
 		)
 
+	def test_tank_collision_respawns_both_players_without_losing_score(self) -> None:
+		first, second = self.game.players
+		first.score, second.score = 1, 2
+		first.x, first.y = 500, 400
+		second.x, second.y = 525, 400
+
+		self.game.update(0)
+
+		self.assertEqual((first.x, first.y), first.spawn)
+		self.assertEqual((second.x, second.y), second.spawn)
+		self.assertEqual((first.score, second.score), (1, 2))
+		self.assertIn("collided", self.game.notice)
+
 
 class ComputerOpponentTests(unittest.TestCase):
 	def setUp(self) -> None:
@@ -77,7 +91,83 @@ class ComputerOpponentTests(unittest.TestCase):
 		self.game.update(0.05)
 
 		self.assertLess(computer.x, start_x)
+		self.assertLess(start_x - computer.x, 170 * 0.05)
 		self.assertEqual(computer.y, computer.spawn[1])
+
+	def test_computer_navigates_square_by_square_around_walls(self) -> None:
+		computer = self.game.players[1]
+		self.game.walls = {
+			(column, row)
+			for column in range(GRID_WIDTH)
+			for row in range(GRID_HEIGHT)
+			if column in (0, GRID_WIDTH - 1) or row in (0, GRID_HEIGHT - 1)
+		}
+		self.game.walls.add((13, 10))
+		computer.x, computer.y = cell_center(14, 10)
+		goal = cell_center(12, 10)
+		self.game.flag = goal
+
+		for _ in range(160):
+			self.game.update(1 / 60)
+			if computer.score:
+				break
+
+		self.assertEqual(computer.score, 1)
+		self.assertEqual((computer.x, computer.y), goal)
+
+	def test_computer_keeps_moving_to_flag_inside_same_square(self) -> None:
+		computer = self.game.players[1]
+		self.game.walls = set()
+		self.game.flag = computer.spawn
+		computer.x = computer.spawn[0] + 20
+		computer.y = computer.spawn[1] + 18
+
+		for _ in range(10):
+			self.game.update(0.05)
+			if computer.score:
+				break
+
+		self.assertEqual(computer.score, 1)
+
+	def test_tanks_choose_one_axis_instead_of_moving_diagonally(self) -> None:
+		self.game.walls = set()
+		tank = self.game.players[0]
+		start_x, start_y = tank.x, tank.y
+
+		self.game.move_tank_direction(tank, 1, 1, 0.05)
+
+		self.assertNotEqual(tank.x, start_x)
+		self.assertEqual(tank.y, start_y)
+		self.assertEqual(tank.facing, (1.0, 0.0))
+		self.assertEqual(tank.movement_target, (2, 1))
+
+	def test_human_finishes_current_square_before_turning(self) -> None:
+		self.game.walls = set()
+		tank = self.game.players[0]
+		start_x, start_y = tank.x, tank.y
+
+		self.game.move_tank_direction(tank, 1, 0, 0.1)
+		self.game.move_tank_direction(tank, 0, 1, 0.1)
+		self.assertEqual(tank.y, start_y)
+		self.assertEqual(tank.x, start_x + 34)
+
+		self.game.move_tank_direction(tank, 0, 1, 0.1)
+		self.assertEqual((tank.x, tank.y), cell_center(2, 1))
+		self.assertIsNone(tank.movement_target)
+
+		self.game.move_tank_direction(tank, 0, 1, 0.1)
+		self.assertEqual(tank.x, cell_center(2, 1)[0])
+		self.assertGreater(tank.y, start_y)
+
+	def test_tank_cannot_start_a_move_into_a_wall_square(self) -> None:
+		tank = self.game.players[0]
+		self.game.walls = {(2, 1)}
+		start = tank.x, tank.y
+
+		self.game.move_tank_direction(tank, 1, 0, 1)
+
+		self.assertEqual((tank.x, tank.y), start)
+		self.assertIsNone(tank.movement_target)
 
 	def test_computer_can_fire_at_aligned_player(self) -> None:
 		computer, player = self.game.players[1], self.game.players[0]
@@ -89,6 +179,7 @@ class ComputerOpponentTests(unittest.TestCase):
 		self.game.update(1 / 60)
 
 		self.assertTrue(any(bullet.owner is computer for bullet in self.game.bullets))
+		self.assertGreater(computer.cooldown, 0.42)
 
 	def test_computer_wins_with_mode_specific_message(self) -> None:
 		computer = self.game.players[1]
