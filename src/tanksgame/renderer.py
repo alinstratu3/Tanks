@@ -113,12 +113,41 @@ class GameRenderer:
 		pygame.draw.circle(self.screen, (24, 32, 34), point(-2, 0), 4)
 		pygame.draw.circle(self.screen, (175, 187, 169), point(-2, 0), 4, 1)
 
+	def draw_base(self, tank: Tank) -> None:
+		"""Draw a tank's home pad on its spawn tile."""
+		x, y = map(round, tank.spawn)
+		pad = pygame.Rect(0, 0, TILE_SIZE - 8, TILE_SIZE - 8)
+		pad.center = (x, y)
+		tint = pygame.Surface(pad.size, pygame.SRCALPHA)
+		pygame.draw.rect(tint, (*tank.color, 70), tint.get_rect(), border_radius=6)
+		self.screen.blit(tint, pad.topleft)
+		pygame.draw.rect(self.screen, tank.color, pad, 3, border_radius=6)
+		for corner_x, corner_y in (pad.topleft, pad.topright, pad.bottomleft, pad.bottomright):
+			pygame.draw.circle(self.screen, tank.color, (corner_x, corner_y), 3)
+
+	def draw_flag(self, flag: tuple[float, float], carried: bool) -> None:
+		flag_x, flag_y = map(round, flag)
+		if carried:
+			# Raised above the carrier so it reads clearly while moving.
+			flag_x += 6
+			flag_y -= 18
+		else:
+			pygame.draw.circle(self.screen, (87, 72, 41), (flag_x, flag_y), 20)
+		pygame.draw.line(self.screen, (40, 33, 20), (flag_x - 8, flag_y + 12), (flag_x - 8, flag_y - 14), 5)
+		pygame.draw.line(self.screen, FLAG_COLOR, (flag_x - 8, flag_y + 12), (flag_x - 8, flag_y - 14), 3)
+		pygame.draw.polygon(
+			self.screen,
+			FLAG_COLOR,
+			[(flag_x - 6, flag_y - 13), (flag_x + 12, flag_y - 8), (flag_x - 6, flag_y - 2)],
+		)
+
 	def draw(
 		self,
 		players: list[Tank],
 		walls: set[tuple[int, int]],
 		bullets: list[Bullet],
 		flag: tuple[float, float],
+		flag_carrier: Tank | None,
 		notice: str,
 		notice_timer: float,
 		game_over: bool,
@@ -131,7 +160,7 @@ class GameRenderer:
 		title = self.title_font.render("TANKS", True, INK)
 		self.screen.blit(title, (42, 22))
 		level_label = self.body_font.render(
-			"CAPTURE THE FLAG. FIRST TO 3 POINTS WINS.",
+			"GRAB THE FLAG, BRING IT TO YOUR BASE. FIRST TO 3 WINS.",
 			True,
 			MUTED,
 		)
@@ -177,14 +206,10 @@ class GameRenderer:
 					pygame.draw.rect(self.screen, theme.grid_line, rectangle, 1)
 
 		if not game_over:
-			flag_x, flag_y = map(round, flag)
-			pygame.draw.circle(self.screen, (87, 72, 41), (flag_x, flag_y), 20)
-			pygame.draw.line(self.screen, FLAG_COLOR, (flag_x - 8, flag_y + 12), (flag_x - 8, flag_y - 14), 3)
-			pygame.draw.polygon(
-				self.screen,
-				FLAG_COLOR,
-				[(flag_x - 6, flag_y - 13), (flag_x + 12, flag_y - 8), (flag_x - 6, flag_y - 2)],
-			)
+			for tank in players:
+				self.draw_base(tank)
+			if flag_carrier is None:
+				self.draw_flag(flag, carried=False)
 
 			for bullet in bullets:
 				pygame.draw.circle(
@@ -196,6 +221,8 @@ class GameRenderer:
 				pygame.draw.circle(self.screen, INK, (round(bullet.x), round(bullet.y)), bullet.radius)
 			for tank in players:
 				self.draw_tank(tank)
+			if flag_carrier is not None:
+				self.draw_flag(flag, carried=True)
 		else:
 			arena = pygame.Rect(
 				ARENA_X,

@@ -1,8 +1,8 @@
 # Tanks
 
 A local tank game built with Python and Pygame CE. Choose a two-player match or
-play against the computer; race to capture the flag in a randomly generated
-maze while firing at your opponent.
+play against the computer; grab the flag in a randomly generated maze and carry
+it back to your base while firing at your opponent.
 
 ## Play the packaged game
 
@@ -30,10 +30,15 @@ Use the opening menu with **Up/Down** and **Enter**, or click an option. Choose
 - Hold a direction to move square by square; turns take effect after the
   current square is reached.
 - The computer moves more slowly and fires less often than Player 1.
-- If the tanks collide, both return to their starting tiles without losing
-  their scores.
-- Capture the flag three times to win.
-- A hit sends the opposing tank back to its spawn.
+- If the tanks collide, both return to their bases without losing their scores;
+  a carried flag is dropped where the collision happened.
+- Each tank's starting tile is its base, marked with a pad in its color.
+- Drive onto the flag to pick it up, then carry it back to your own base to
+  score. The flag then reappears at a random open tile.
+- Score three times to win.
+- A hit sends the opposing tank back to its base. If it was carrying the flag,
+  the flag drops on the tile where it was hit.
+- The computer goes after the flag, and heads home once it has it.
 - Press **R** to restart with a new random maze.
 - Press **Esc** to go back from opponent selection or quit from the opening
   screen; in a match, **Esc** quits. Closing the window also quits.

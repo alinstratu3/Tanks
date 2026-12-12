@@ -58,6 +58,7 @@ class TanksGame:
 		]
 		self._apply_tank_colors()
 		self.flag = (-1, -1)
+		self.flag_carrier: Tank | None = None
 		self.relocate_flag()
 		self.bullets: list[Bullet] = []
 		self.game_over = False
@@ -66,7 +67,8 @@ class TanksGame:
 		self.notice_timer = 4.0
 
 	def relocate_flag(self) -> None:
-		"""Choose an open tile away from the spawns and, when possible, both tanks."""
+		"""Choose an open tile away from the bases and, when possible, both tanks."""
+		self.flag_carrier = None
 		previous_flag = self.flag
 		spawn_points = {tank.spawn for tank in self.players}
 		candidates = [
@@ -92,6 +94,31 @@ class TanksGame:
 				and cell_center(column, row) != previous_flag
 			]
 		self.flag = random.choice(candidates)
+
+	def flag_position(self) -> tuple[float, float]:
+		"""Return where the flag is: on its carrier, or on the ground."""
+		if self.flag_carrier is not None:
+			return self.flag_carrier.x, self.flag_carrier.y
+		return self.flag
+
+	def drop_flag(self) -> None:
+		"""Leave a carried flag on the tile its carrier currently occupies."""
+		if self.flag_carrier is None:
+			return
+		drop_point = cell_center(*self._tank_cell(self.flag_carrier))
+		self.flag_carrier = None
+		if drop_point in {tank.spawn for tank in self.players}:
+			# Never leave the flag on a base, where it would be a free point.
+			self.relocate_flag()
+		else:
+			self.flag = drop_point
+
+	@staticmethod
+	def _resting_at(tank: Tank, point: tuple[float, float]) -> bool:
+		return (
+			tank.movement_target is None
+			and math.hypot(tank.x - point[0], tank.y - point[1]) < 25
+		)
 
 	def wall_at(self, x: float, y: float, radius: int) -> bool:
 		"""Return whether a circular collision body overlaps any wall tile."""
@@ -186,15 +213,22 @@ class TanksGame:
 			tank.x, tank.y = target_x, target_y
 			tank.movement_target = None
 
+	def _computer_goal(self, tank: Tank) -> tuple[float, float]:
+		"""Head home while carrying the flag; otherwise go after the flag."""
+		if self.flag_carrier is tank:
+			return tank.spawn
+		return self.flag_position()
+
 	def _computer_direction(self, tank: Tank) -> tuple[float, float]:
-		"""Return a direction toward the flag along a shortest open-tile route."""
+		"""Return a direction toward the current goal along a shortest open-tile route."""
+		target = self._computer_goal(tank)
 		start = self._tank_cell(tank)
 		goal = (
-			math.floor((self.flag[0] - ARENA_X) / TILE_SIZE),
-			math.floor((self.flag[1] - ARENA_Y) / TILE_SIZE),
+			math.floor((target[0] - ARENA_X) / TILE_SIZE),
+			math.floor((target[1] - ARENA_Y) / TILE_SIZE),
 		)
 		if start == goal:
-			dx, dy = self.flag[0] - tank.x, self.flag[1] - tank.y
+			dx, dy = target[0] - tank.x, target[1] - tank.y
 			if abs(dx) >= abs(dy):
 				dy = 0
 			else:
@@ -235,7 +269,7 @@ class TanksGame:
 			step = parent
 		target_x, target_y = cell_center(*step)
 		if step == goal:
-			target_x, target_y = self.flag
+			target_x, target_y = target
 		dx, dy = target_x - tank.x, target_y - tank.y
 		if abs(dx) >= abs(dy):
 			dy = 0
@@ -311,33 +345,49 @@ class TanksGame:
 				continue
 			target = next(player for player in self.players if player is not bullet.owner)
 			if math.hypot(bullet.x - target.x, bullet.y - target.y) < target.radius + bullet.radius:
+				dropped = self.flag_carrier is target
+				self.drop_flag()
 				target.respawn()
 				self.bullets.remove(bullet)
-				self.notice = f"{target.name} hit! Back to the starting tile."
+				self.notice = (
+					f"{target.name} hit and dropped the flag!"
+					if dropped
+					else f"{target.name} hit! Back to base."
+				)
 				self.notice_timer = 2.0
 
-		for tank in self.players:
-			if (
-				tank.movement_target is None
-				and math.hypot(tank.x - self.flag[0], tank.y - self.flag[1]) < 25
-			):
-				tank.score += 1
-				if tank.score >= WINNING_SCORE:
-					self.game_over = True
-					self.bullets.clear()
-					player_number = self.players.index(tank) + 1
-					self.winner_message = (
-						"Computer won"
-						if self.against_computer and tank is self.players[1]
-						else f"Player {player_number} won"
-					)
-					self.notice = self.winner_message
-				else:
-					self.relocate_flag()
-					self.notice = f"{tank.name} captured the flag! Score: {tank.score}."
-				self.notice_timer = 2.0
-				break
+		self._update_flag()
 		self.notice_timer = max(0, self.notice_timer - dt)
+
+	def _update_flag(self) -> None:
+		"""Pick up a grounded flag, or score when its carrier reaches home base."""
+		carrier = self.flag_carrier
+		if carrier is None:
+			for tank in self.players:
+				if self._resting_at(tank, self.flag):
+					self.flag_carrier = tank
+					self.notice = f"{tank.name} has the flag! Bring it back to base."
+					self.notice_timer = 2.0
+					break
+			return
+		if not self._resting_at(carrier, carrier.spawn):
+			return
+		carrier.score += 1
+		self.flag_carrier = None
+		if carrier.score >= WINNING_SCORE:
+			self.game_over = True
+			self.bullets.clear()
+			player_number = self.players.index(carrier) + 1
+			self.winner_message = (
+				"Computer won"
+				if self.against_computer and carrier is self.players[1]
+				else f"Player {player_number} won"
+			)
+			self.notice = self.winner_message
+		else:
+			self.relocate_flag()
+			self.notice = f"{carrier.name} scored! Score: {carrier.score}."
+		self.notice_timer = 2.0
 
 	def handle_event(self, event: pygame.event.Event) -> None:
 		if event.type == pygame.QUIT:
@@ -369,6 +419,7 @@ class TanksGame:
 		self.game_over = False
 		self.winner_message = ""
 		self.flag = (-1, -1)
+		self.flag_carrier = None
 		self.relocate_flag()
 		self.notice = self._initial_notice()
 		self.notice_timer = 3.0
@@ -378,16 +429,20 @@ class TanksGame:
 		first, second = self.players
 		if math.hypot(first.x - second.x, first.y - second.y) >= first.radius + second.radius:
 			return False
+		dropped = self.flag_carrier is not None
+		self.drop_flag()
 		for tank in self.players:
 			tank.respawn()
-		self.notice = "Tanks collided! Both tanks returned to their starting tiles."
+		self.notice = "Tanks collided! Both tanks returned to base." + (
+			" The flag was dropped." if dropped else ""
+		)
 		self.notice_timer = 2.0
 		return True
 
 	def _initial_notice(self) -> str:
 		if self.against_computer:
-			return "Reach the flag before the computer. A hit sends you back to spawn."
-		return "Both tanks: reach the flag. A hit sends your rival back to spawn."
+			return "Beat the computer: grab the flag and bring it home. Hits make the carrier drop it."
+		return "Grab the flag and bring it back to your base. A hit makes the carrier drop it."
 
 	def _apply_tank_colors(self) -> None:
 		"""Match each tank's UI and sprite color to the active arena palette."""
@@ -399,7 +454,8 @@ class TanksGame:
 			self.players,
 			self.walls,
 			self.bullets,
-			self.flag,
+			self.flag_position(),
+			self.flag_carrier,
 			self.notice,
 			self.notice_timer,
 			self.game_over,

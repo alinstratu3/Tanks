@@ -30,7 +30,8 @@ class MatchRuleTests(unittest.TestCase):
 			with self.subTest(player_number=player_number):
 				self.game.reset()
 				winner.score = WINNING_SCORE - 1
-				winner.x, winner.y = self.game.flag
+				self.game.flag_carrier = winner
+				winner.x, winner.y = winner.spawn
 
 				self.game.update(1 / 60)
 
@@ -73,6 +74,91 @@ class MatchRuleTests(unittest.TestCase):
 		self.assertEqual((first.score, second.score), (1, 2))
 		self.assertIn("collided", self.game.notice)
 
+	def test_reaching_the_flag_picks_it_up_without_scoring(self) -> None:
+		player = self.game.players[0]
+		player.x, player.y = self.game.flag
+
+		self.game.update(1 / 60)
+
+		self.assertIs(self.game.flag_carrier, player)
+		self.assertEqual(player.score, 0)
+		self.assertEqual(self.game.flag_position(), (player.x, player.y))
+
+	def test_carried_flag_scores_at_own_base_and_relocates(self) -> None:
+		player = self.game.players[0]
+		self.game.flag = cell_center(5, 5)
+		self.game.flag_carrier = player
+		player.x, player.y = player.spawn
+
+		with patch.object(self.game, "relocate_flag", wraps=self.game.relocate_flag) as relocate:
+			self.game.update(1 / 60)
+
+		relocate.assert_called_once_with()
+		self.assertEqual(player.score, 1)
+		self.assertIsNone(self.game.flag_carrier)
+		self.assertNotIn(self.game.flag, {tank.spawn for tank in self.game.players})
+		self.assertFalse(self.game.game_over)
+
+	def test_carrier_does_not_score_at_rival_base(self) -> None:
+		player, rival = self.game.players
+		self.game.flag_carrier = player
+		rival.x, rival.y = cell_center(7, 5)
+		player.x, player.y = rival.spawn
+
+		self.game.update(1 / 60)
+
+		self.assertEqual(player.score, 0)
+		self.assertIs(self.game.flag_carrier, player)
+
+	def test_hit_carrier_drops_flag_where_it_was_hit(self) -> None:
+		player, rival = self.game.players
+		self.game.walls = set()
+		drop_cell = (6, 5)
+		player.x, player.y = cell_center(*drop_cell)
+		rival.x, rival.y = cell_center(9, 5)
+		self.game.flag_carrier = player
+		rival.facing = (-1.0, 0.0)
+		self.game.fire(rival)
+
+		for _ in range(30):
+			self.game.update(1 / 60)
+			if self.game.flag_carrier is None:
+				break
+
+		self.assertIsNone(self.game.flag_carrier)
+		self.assertEqual(self.game.flag, cell_center(*drop_cell))
+		self.assertEqual((player.x, player.y), player.spawn)
+		self.assertIn("dropped the flag", self.game.notice)
+
+	def test_flag_dropped_on_a_base_is_relocated(self) -> None:
+		player, rival = self.game.players
+		player.x, player.y = rival.spawn
+		self.game.flag_carrier = player
+
+		self.game.drop_flag()
+
+		self.assertIsNone(self.game.flag_carrier)
+		self.assertNotIn(self.game.flag, {player.spawn, rival.spawn})
+
+	def test_collision_makes_carrier_drop_flag(self) -> None:
+		first, second = self.game.players
+		self.game.flag_carrier = first
+		first.x, first.y = cell_center(7, 5)
+		second.x, second.y = first.x + 20, first.y
+
+		self.game.update(0)
+
+		self.assertIsNone(self.game.flag_carrier)
+		self.assertEqual(self.game.flag, cell_center(7, 5))
+		self.assertEqual(first.score, 0)
+
+	def test_restart_clears_carried_flag(self) -> None:
+		self.game.flag_carrier = self.game.players[0]
+
+		self.game.reset()
+
+		self.assertIsNone(self.game.flag_carrier)
+
 
 class ComputerOpponentTests(unittest.TestCase):
 	def setUp(self) -> None:
@@ -109,11 +195,32 @@ class ComputerOpponentTests(unittest.TestCase):
 
 		for _ in range(160):
 			self.game.update(1 / 60)
+			if self.game.flag_carrier is computer:
+				break
+
+		self.assertIs(self.game.flag_carrier, computer)
+		self.assertEqual(computer.score, 0)
+		self.assertEqual((computer.x, computer.y), goal)
+
+	def test_computer_carries_flag_home_to_score(self) -> None:
+		computer, player = self.game.players[1], self.game.players[0]
+		self.game.walls = {
+			(column, row)
+			for column in range(GRID_WIDTH)
+			for row in range(GRID_HEIGHT)
+			if column in (0, GRID_WIDTH - 1) or row in (0, GRID_HEIGHT - 1)
+		}
+		player.x, player.y = cell_center(2, 2)
+		computer.x, computer.y = cell_center(11, 10)
+		self.game.flag = cell_center(11, 10)
+
+		for _ in range(240):
+			self.game.update(1 / 60)
 			if computer.score:
 				break
 
 		self.assertEqual(computer.score, 1)
-		self.assertEqual((computer.x, computer.y), goal)
+		self.assertIsNone(self.game.flag_carrier)
 
 	def test_computer_keeps_moving_to_flag_inside_same_square(self) -> None:
 		computer = self.game.players[1]
@@ -184,7 +291,8 @@ class ComputerOpponentTests(unittest.TestCase):
 	def test_computer_wins_with_mode_specific_message(self) -> None:
 		computer = self.game.players[1]
 		computer.score = WINNING_SCORE - 1
-		computer.x, computer.y = self.game.flag
+		self.game.flag_carrier = computer
+		computer.x, computer.y = computer.spawn
 
 		self.game.update(1 / 60)
 
